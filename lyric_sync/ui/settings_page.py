@@ -287,7 +287,7 @@ class SettingsPage(QWidget):
         layout.addSpacing(SP_MD)
 
         lyrics_body = QLabel(
-            "Add your own lyric files (PDF, TXT or Markdown). Lyric Sync stores "
+            "Add your own lyric files (PDF, TXT, RTF or Markdown). Lyric Sync stores "
             "exactly what you supply, records a SHA-256 fingerprint of every "
             "file, and rebuilds search so the new songs become findable. A "
             "database backup is made before each import."

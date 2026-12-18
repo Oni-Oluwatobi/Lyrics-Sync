@@ -20,7 +20,7 @@ from typing import Callable, Sequence
 from lyric_sync.importing import extract as X
 from lyric_sync.importing import writer as W
 
-SUPPORTED_SUFFIXES = (".pdf", ".txt", ".md")
+SUPPORTED_SUFFIXES = (".pdf", ".txt", ".md", ".rtf")
 
 ATTESTATION = {
     "USER_IMPORTED": (

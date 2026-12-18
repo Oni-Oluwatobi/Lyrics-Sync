@@ -928,7 +928,7 @@ class MainWindow(QMainWindow):
             self,
             "Import lyric files",
             "",
-            "Lyric files (*.pdf *.txt *.md);;All files (*.*)",
+            "Lyric files (*.pdf *.txt *.rtf *.md);;All files (*.*)",
         )
         if not files:
             return

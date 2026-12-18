@@ -546,6 +546,9 @@ def extract_file(
     if suffix == ".pdf":
         raw_lines = pdf_to_lines(path)
         kind = "pdf"
+    elif suffix == ".rtf":
+        raw_lines = rtf_to_lines(path)
+        kind = "rtf"
     else:
         raw_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         kind = "txt"
@@ -600,6 +603,123 @@ def extract_file(
         raise ValueError(f"no lyric lines could be extracted from {path.name}")
 
     return Extracted(final_title, final_artist, stanzas, origin_note, kind)
+
+
+# ---------------------------------------------------------------------------
+# RTF (EasyWorship / Word "Rich Text Format") -> plain lyric lines
+# ---------------------------------------------------------------------------
+
+_RTF_SKIP_DESTS = {
+    "fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer",
+    "headerl", "headerr", "headerf", "footerl", "footerr", "footerf",
+    "xmlnstbl", "listtable", "listoverridetable", "revtbl", "rsidtbl",
+    "generator", "themedata", "colorschememapping", "datastore",
+    "latentstyles", "pgdsctbl", "pntext", "pnseclvl", "filetbl", "object",
+    "fldinst", "bkmkstart", "bkmkend", "mmathPr", "wgrffmtfilter", "company",
+    "operator", "nonshppict", "shppict", "shp", "sp", "sn", "sv", "template",
+    "listtext", "pndec", "pnucltr", "pnucrm", "pnlcltr", "pnlcrm",
+}
+
+_RTF_TOKEN_RE = re.compile(
+    r"\\([a-zA-Z]+)(-?\d+)? ?"       # control word (optional numeric arg)
+    r"|\\'([0-9a-fA-F]{2})"           # hex-encoded byte
+    r"|\\([\\{}])"                    # escaped literal
+    r"|\\\*"                          # ignorable destination marker
+    r"|\\([^a-zA-Z'{}\\*])"           # other control symbol
+    r"|([{}])"                        # group braces
+    r"|([^\\{}]+)"                    # plain text run
+)
+
+
+def rtf_to_text(data: bytes) -> str:
+    """Convert RTF bytes to plain text (stdlib only).
+
+    Handles group destinations (font/colour tables etc. are skipped),
+    ``\\par``/``\\line``/``\\page`` line breaks, ``\\tab``, ``\\'hh`` hex
+    bytes (cp1252), ``\\uN`` unicode escapes with ``\\ucN`` fallback skipping,
+    and backslash-escaped braces. Unknown control words are ignored.
+    """
+    raw = data.decode("cp1252", errors="replace")
+    out: list[str] = []
+    stack: list[tuple[bool, int]] = []
+    skip = False
+    uc = 1
+    pending_skip = 0
+    for match in _RTF_TOKEN_RE.finditer(raw):
+        word, arg, hexbyte, escaped, symbol, brace, text = match.groups()
+        if brace == "{":
+            stack.append((skip, uc))
+            continue
+        if brace == "}":
+            if stack:
+                skip, uc = stack.pop()
+            continue
+        if text is not None:
+            # RTF ignores raw line breaks in the markup (they are formatting
+            # only); line breaks come from \par / \line.
+            text = text.replace("\r", "").replace("\n", "")
+            if pending_skip > 0:
+                drop = min(pending_skip, len(text))
+                text = text[drop:]
+                pending_skip -= drop
+            if text and not skip:
+                out.append(text)
+            continue
+        if match.group(0) == "\\*":
+            skip = True
+            continue
+        if hexbyte is not None:
+            try:
+                ch = bytes([int(hexbyte, 16)]).decode("cp1252", errors="replace")
+            except ValueError:
+                ch = ""
+            if pending_skip > 0:
+                pending_skip -= 1
+            elif not skip:
+                out.append(ch)
+            continue
+        if escaped is not None:
+            if pending_skip > 0:
+                pending_skip -= 1
+            elif not skip:
+                out.append(escaped)
+            continue
+        if symbol is not None:
+            if symbol == "~":
+                if not skip:
+                    out.append(" ")
+            # \-, \_ and other symbols produce nothing
+            continue
+        if word is not None:
+            if word in ("par", "line", "page", "sect"):
+                if not skip:
+                    out.append("\n")
+            elif word == "tab":
+                if not skip:
+                    out.append("\t")
+            elif word == "uc":
+                uc = int(arg) if arg else 1
+            elif word == "u":
+                code = int(arg) if arg else 63
+                if code < 0:
+                    code += 65536
+                if not skip:
+                    out.append(chr(code))
+                pending_skip = uc
+            elif word in _RTF_SKIP_DESTS:
+                skip = True
+            # other control words: formatting, ignored
+    text = "".join(out)
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def rtf_to_lines(path: str | Path) -> list[str]:
+    """Read an RTF lyric file and return plain lines (blank = stanza break)."""
+    text = rtf_to_text(Path(path).read_bytes())
+    # Collapse runs of blank lines; clean_lines() turns them into one stanza
+    # break each.
+    lines = [ln.rstrip() for ln in text.split("\n")]
+    return lines
 
 
 # ---------------------------------------------------------------------------

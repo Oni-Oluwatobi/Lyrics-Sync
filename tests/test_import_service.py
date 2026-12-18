@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from lyric_sync.importing import LyricImportService
+from lyric_sync.importing import extract as X
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCTION_DB = ROOT / "lyric_sync_gospel.lsdb"
@@ -170,3 +171,45 @@ def test_unsupported_files_are_ignored(tmp_path: Path) -> None:
 
     assert outcome.created == outcome.upgraded == outcome.failed == []
     assert not (tmp_path / "absent.lsdb").exists()
+
+
+RTF_SAMPLE = (
+    r"{\rtf1\ansi\deff0{\fonttbl{\f0\fnil Arial;}}"
+    r"{\colortbl;\red0\green0\blue0;}\pard\qc\b RTF TEST SONG\par"
+    r"\pard\ql\b0 First line of the rtf lyric\par"
+    r"Second line of the rtf lyric\par"
+    r"\par"
+    r"Chorus line of the rtf song\par"
+    r"}"
+)
+
+
+def test_rtf_text_extraction() -> None:
+    text = X.rtf_to_text(RTF_SAMPLE.encode("ascii"))
+    assert "First line of the rtf lyric" in text
+    assert "Arial" not in text          # font table skipped
+    assert "RTF TEST SONG\n" in text    # \par becomes a newline
+    assert text.count("\n") >= 4
+
+
+def test_rtf_file_is_imported(tmp_path: Path) -> None:
+    db = _schema_db(tmp_path)
+    rtf = tmp_path / "Rtf Test Song.rtf"
+    rtf.write_text(RTF_SAMPLE, encoding="ascii")
+
+    outcome = LyricImportService(db).import_files([rtf])
+
+    assert outcome.failed == []
+    assert len(outcome.created) == 1
+    assert outcome.line_total >= 3
+    rows = _query(
+        db,
+        "SELECT title, copyright_status FROM songs WHERE normalized_title = ?",
+        ("rtf test song",),
+    )
+    assert rows and rows[0][1] == "USER_IMPORTED"
+    assert _query(
+        db,
+        "SELECT COUNT(*) FROM lyric_search_fts WHERE lyric_search_fts MATCH ?",
+        ("chorus",),
+    )[0][0] >= 1

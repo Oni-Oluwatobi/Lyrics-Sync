@@ -175,11 +175,11 @@ def test_unsupported_files_are_ignored(tmp_path: Path) -> None:
 
 RTF_SAMPLE = (
     r"{\rtf1\ansi\deff0{\fonttbl{\f0\fnil Arial;}}"
-    r"{\colortbl;\red0\green0\blue0;}\pard\qc\b RTF TEST SONG\par"
-    r"\pard\ql\b0 First line of the rtf lyric\par"
-    r"Second line of the rtf lyric\par"
-    r"\par"
-    r"Chorus line of the rtf song\par"
+    r"{\colortbl;\red0\green0\blue0;}\pard\qc\b RTF TEST SONG\par "
+    r"\pard\ql\b0 First line of the rtf lyric\par "
+    r"Second line of the rtf lyric\par "
+    r"\par "
+    r"Chorus line of the rtf song\par "
     r"}"
 )
 
